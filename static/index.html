@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <script>
+    try {
+      const savedScheme = localStorage.getItem("color-scheme");
+      if (savedScheme === "light" || savedScheme === "dark") {
+        document.querySelector('meta[name="color-scheme"]').content = savedScheme;
+      }
+    } catch (_) {}
+  </script>
+  <title>课件一键总结工作台</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <svg class="brand-mark" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
+        <rect x="3" y="3" width="18" height="18" rx="4" fill="none" stroke="currentColor" stroke-width="1.8"/>
+        <path d="M7.5 8.5h9M7.5 12h6.5M7.5 15.5h8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+      </svg>
+      <span class="brand-name">课件总结工作台</span>
+    </div>
+    <div class="topbar-actions">
+      <button type="button" id="btn-demo" class="btn-subtle">导入示例课件</button>
+      <button type="button" id="btn-handoff" class="btn-subtle" disabled>Antigravity 联动 / 导入</button>
+      <button type="button" id="btn-settings" class="btn-subtle">模型与外观设置</button>
+    </div>
+  </header>
+
+  <div class="workbench">
+    <aside class="sidebar" aria-label="上传与历史记录">
+      <section class="upload-section">
+        <h2>丢进课件直接干</h2>
+        <div id="dropzone" class="dropzone" tabindex="0" role="button" aria-label="点击或拖拽上传课件文件">
+          <input id="file-input" type="file" multiple accept=".pdf,.pptx,.ppt,.docx,.md,.markdown,.txt,.png,.jpg,.jpeg,.webp,.bmp" hidden>
+          <p class="drop-title">拖拽文件到这里，或点击选择</p>
+          <p class="drop-hint">支持 PDF、PPTX、Word、Markdown、纯文本与拍屏截图（可多选合并）</p>
+        </div>
+        <div id="staged-files" class="staged-files" hidden></div>
+
+        <div class="upload-controls">
+          <label class="field-label" for="input-title">课程标题（可选，留空自动提取）</label>
+          <input id="input-title" class="text-input" type="text" placeholder="例如：操作系统第 4 章 内存管理">
+
+          <label class="field-label" for="input-focus">额外重点要求（可选）</label>
+          <input id="input-focus" class="text-input" type="text" placeholder="例如：重点讲透公式推导、多出期末考陷阱题">
+
+          <div class="segmented" role="radiogroup" aria-label="处理模式">
+            <label class="seg-opt">
+              <input type="radio" name="run-mode" value="local" checked>
+              <span>零 API 极速解析</span>
+            </label>
+            <label class="seg-opt">
+              <input type="radio" name="run-mode" value="llm">
+              <span>调用模型全自动精讲</span>
+            </label>
+          </div>
+
+          <button type="button" id="btn-submit" class="btn-primary" disabled>开始解析并生成学习包</button>
+          <p id="upload-status" class="status-line" aria-live="polite"></p>
+        </div>
+      </section>
+
+      <section class="history-section">
+        <div class="section-row">
+          <h2>历史课件</h2>
+          <span id="history-count" class="muted-num">0 份</span>
+        </div>
+        <input id="history-search" class="text-input search-input" type="search" placeholder="筛选已处理课件...">
+        <ul id="history-list" class="history-list" aria-label="历史课件列表"></ul>
+      </section>
+    </aside>
+
+    <main class="stage" id="main-stage">
+      <div id="empty-state" class="empty-state">
+        <h1>把课件丢进来，一次出齐四件套</h1>
+        <p class="empty-desc">
+          上传 PDF、PPTX、Word、Markdown 或课堂截图后，工作台自动完成拆页提取、结构化大纲与考点整理、大白话精讲笔记、可翻面闪卡与交互自测、以及可缩放思维导图，支持一键导出离线复习网页。
+        </p>
+        <div class="empty-grid">
+          <div class="empty-item">
+            <h3>零 API 也能直接用</h3>
+            <p>不填密钥也能立刻解析全部文本与页面缩略图，生成本地结构化学习包，并一键导出投喂指令交给 Antigravity 深度精讲。</p>
+          </div>
+          <div class="empty-item">
+            <h3>填 API 全自动直出</h3>
+            <p>兼容 OpenAI、DeepSeek、Gemini 与本地 Ollama，拖入课件后自动识图读稿，一步落盘全部复习材料。</p>
+          </div>
+          <div class="empty-item">
+            <h3>单文件离线复习网页</h3>
+            <p>随时一键导出 Markdown 笔记或零依赖交互 HTML 网页，发到手机、平板或发给同学都能直接翻卡刷题。</p>
+          </div>
+        </div>
+        <button type="button" id="btn-empty-demo" class="btn-primary">先跑一份真实示例课件看看效果</button>
+      </div>
+
+      <div id="job-view" class="job-view" hidden>
+        <div class="job-header">
+          <div class="job-title-wrap">
+            <h1 id="job-title"></h1>
+            <p id="job-summary" class="job-summary"></p>
+            <p id="job-meta" class="job-meta"></p>
+            <p id="job-alert" class="job-alert" hidden></p>
+          </div>
+          <div class="job-toolbar">
+            <button type="button" id="btn-regen-llm" class="btn-primary">用模型深度精讲</button>
+            <button type="button" id="btn-reload-job" class="btn-subtle">刷新磁盘结果</button>
+            <button type="button" id="btn-export-md" class="btn-subtle">导出 MD</button>
+            <button type="button" id="btn-export-html" class="btn-subtle">导出交互 HTML</button>
+          </div>
+        </div>
+
+        <div class="tabs" role="tablist" aria-label="学习包视图">
+          <button type="button" class="tab" role="tab" aria-selected="true" data-tab="outline">知识大纲与考点</button>
+          <button type="button" class="tab" role="tab" aria-selected="false" data-tab="guide">大白话精讲</button>
+          <button type="button" class="tab" role="tab" aria-selected="false" data-tab="practice">闪卡与自测</button>
+          <button type="button" class="tab" role="tab" aria-selected="false" data-tab="mindmap">思维导图与导出</button>
+          <button type="button" class="tab" role="tab" aria-selected="false" data-tab="sources">原始解析页</button>
+        </div>
+
+        <section id="panel-outline" class="tab-panel active" role="tabpanel"></section>
+        <section id="panel-guide" class="tab-panel" role="tabpanel"></section>
+        <section id="panel-practice" class="tab-panel" role="tabpanel"></section>
+        <section id="panel-mindmap" class="tab-panel" role="tabpanel"></section>
+        <section id="panel-sources" class="tab-panel" role="tabpanel"></section>
+      </div>
+    </main>
+  </div>
+
+  <!-- Settings Modal -->
+  <dialog id="settings-dialog" class="modal" closedby="any" aria-labelledby="settings-title">
+    <div class="modal-head">
+      <h2 id="settings-title">模型与外观设置</h2>
+      <button type="button" class="btn-icon" data-close-dialog="settings-dialog" aria-label="关闭设置">✕</button>
+    </div>
+    <form id="settings-form" class="modal-body">
+      <fieldset class="field-group">
+        <legend>界面外观</legend>
+        <div class="segmented" role="radiogroup" aria-label="颜色主题">
+          <label class="seg-opt">
+            <input type="radio" name="color-scheme-pref" value="system">
+            <span>跟随系统</span>
+          </label>
+          <label class="seg-opt">
+            <input type="radio" name="color-scheme-pref" value="light">
+            <span>浅色纸面</span>
+          </label>
+          <label class="seg-opt">
+            <input type="radio" name="color-scheme-pref" value="dark">
+            <span>深色夜间</span>
+          </label>
+        </div>
+      </fieldset>
+
+      <fieldset class="field-group">
+        <legend>大模型接口（OpenAI 兼容协议，支持 DeepSeek / Gemini / OpenAI / 本地 Ollama）</legend>
+        <label class="field-label" for="cfg-base-url">API Base URL</label>
+        <input id="cfg-base-url" class="text-input" type="url" placeholder="https://api.deepseek.com/v1 或 http://localhost:11434/v1">
+
+        <label class="field-label" for="cfg-model">模型名称</label>
+        <input id="cfg-model" class="text-input" type="text" placeholder="例如：deepseek-chat / gemini-2.5-flash / gpt-4o-mini / qwen2.5">
+
+        <label class="field-label" for="cfg-api-key">API Key（仅存在本机 data/settings.json，不会导出或泄露）</label>
+        <input id="cfg-api-key" class="text-input" type="password" autocomplete="off" placeholder="留空表示保持原 Key；本地 Ollama 无需填写">
+        <p id="cfg-key-hint" class="field-hint"></p>
+
+        <label class="check-row">
+          <input id="cfg-vision" type="checkbox">
+          <span>遇到图片讲义或扫描页时自动附带页面截图（需模型支持多模态视觉）</span>
+        </label>
+        <label class="check-row">
+          <input id="cfg-autorun" type="checkbox">
+          <span>默认在上传后自动调用接口精讲（否则先极速本地解析）</span>
+        </label>
+      </fieldset>
+
+      <div class="modal-foot">
+        <button type="button" id="btn-clear-key" class="btn-subtle">清除已存 Key</button>
+        <div class="foot-right">
+          <button type="button" class="btn-subtle" data-close-dialog="settings-dialog">取消</button>
+          <button type="submit" class="btn-primary">保存设置</button>
+        </div>
+      </div>
+      <p id="settings-status" class="status-line" aria-live="polite"></p>
+    </form>
+  </dialog>
+
+  <!-- Antigravity Handoff & JSON Import Modal -->
+  <dialog id="handoff-dialog" class="modal modal-wide" closedby="any" aria-labelledby="handoff-title">
+    <div class="modal-head">
+      <h2 id="handoff-title">Antigravity 深度精讲联动与 JSON 导入</h2>
+      <button type="button" class="btn-icon" data-close-dialog="handoff-dialog" aria-label="关闭窗口">✕</button>
+    </div>
+    <div class="modal-body">
+      <p class="field-hint">
+        不想配外部 API 密钥时，直接复制下面这段指令发给 Antigravity。Antigravity 会读取已拆解好的课件图文并把深度精讲写回磁盘，之后点顶部「刷新磁盘结果」即可立即生效。
+      </p>
+      <div class="handoff-block">
+        <div class="section-row">
+          <label class="field-label" for="handoff-prompt-box">一键投喂指令</label>
+          <button type="button" id="btn-copy-prompt" class="btn-primary">复制投喂指令</button>
+        </div>
+        <textarea id="handoff-prompt-box" class="code-area" rows="9" readonly></textarea>
+      </div>
+
+      <div class="handoff-block">
+        <label class="field-label" for="import-json-box">或者直接粘贴任意 AI 生成的 study_pack JSON 立即导入</label>
+        <textarea id="import-json-box" class="code-area" rows="6" placeholder='{"course_title": "...", "outline": [...], "plain_guide": [...], "flashcards": [...], "quiz": [...], "mindmap": {...}}'></textarea>
+        <div class="modal-foot">
+          <p id="import-status" class="status-line" aria-live="polite"></p>
+          <button type="button" id="btn-import-json" class="btn-primary">验证并导入学习包</button>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+  <script src="/static/app.js"></script>
+</body>
+</html>

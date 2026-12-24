@@ -1,0 +1,21 @@
+# Local runtime data & user settings (NEVER commit)
+data/
+*.env
+.env*
+settings.json
+
+# Python bytecode & virtual environments
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+.pytest_cache/
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
